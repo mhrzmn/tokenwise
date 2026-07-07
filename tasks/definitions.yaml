@@ -1,0 +1,216 @@
+# TokenWise Task Definitions
+# Extensible task registry for the routing agent.
+# Add new tasks here; the router learns from these definitions.
+
+tasks:
+  - id: summarization
+    name: "Text Summarization"
+    description: "Summarize a given text concisely"
+    category: nlp
+    complexity: 0.2
+    local_capable: true
+    keywords:
+      - summarize
+      - summary
+      - tldr
+      - condense
+      - brief
+    example_prompts:
+      - "Summarize this article in 3 sentences"
+      - "Give me a TLDR of this document"
+
+  - id: translation
+    name: "Language Translation"
+    description: "Translate text between languages"
+    category: nlp
+    complexity: 0.3
+    local_capable: true
+    keywords:
+      - translate
+      - translation
+      - "in Spanish"
+      - "in French"
+      - "to English"
+    example_prompts:
+      - "Translate this to Chinese"
+      - "How do you say hello in Japanese?"
+
+  - id: classification
+    name: "Text Classification"
+    description: "Classify text into categories"
+    category: nlp
+    complexity: 0.15
+    local_capable: true
+    keywords:
+      - classify
+      - category
+      - sentiment
+      - label
+      - categorize
+    example_prompts:
+      - "What sentiment does this review express?"
+      - "Classify this email as spam or not"
+
+  - id: extraction
+    name: "Information Extraction"
+    description: "Extract structured data from text"
+    category: nlp
+    complexity: 0.3
+    local_capable: true
+    keywords:
+      - extract
+      - parse
+      - entities
+      - pull out
+      - find all
+    example_prompts:
+      - "Extract all names and dates from this text"
+      - "Parse the key-value pairs from this document"
+
+  - id: qa_simple
+    name: "Simple Question Answering"
+    description: "Answer factual questions from provided context"
+    category: nlp
+    complexity: 0.25
+    local_capable: true
+    keywords:
+      - "what is"
+      - "who is"
+      - "when did"
+      - "where is"
+      - answer
+      - question
+    example_prompts:
+      - "Based on the text, what happened in 2020?"
+      - "Who is the CEO mentioned in this article?"
+
+  - id: qa_reasoning
+    name: "Multi-hop Reasoning QA"
+    description: "Answer questions requiring reasoning across multiple pieces of information"
+    category: reasoning
+    complexity: 0.7
+    local_capable: false
+    keywords:
+      - "explain why"
+      - "how does"
+      - "what caused"
+      - reason
+      - analyze
+      - deduce
+    example_prompts:
+      - "Explain the chain of events that led to X"
+      - "How does A relate to B and what are the implications?"
+
+  - id: code_generation
+    name: "Code Generation"
+    description: "Generate code from natural language descriptions"
+    category: generation
+    complexity: 0.65
+    local_capable: false
+    keywords:
+      - "write code"
+      - "create a function"
+      - implement
+      - "in Python"
+      - "in JavaScript"
+      - program
+    example_prompts:
+      - "Write a Python function to sort a list"
+      - "Create a React component for a login form"
+
+  - id: code_explanation
+    name: "Code Explanation"
+    description: "Explain what code does"
+    category: analysis
+    complexity: 0.4
+    local_capable: true
+    keywords:
+      - "explain this code"
+      - "what does this do"
+      - "how does this work"
+      - "document this"
+    example_prompts:
+      - "Explain what this function does"
+      - "Comment this code"
+
+  - id: creative_writing
+    name: "Creative Writing"
+    description: "Generate creative content like stories or poems"
+    category: generation
+    complexity: 0.55
+    local_capable: false
+    keywords:
+      - "write a story"
+      - poem
+      - creative
+      - narrative
+      - fictional
+    example_prompts:
+      - "Write a short story about a robot"
+      - "Compose a poem about autumn"
+
+  - id: math_simple
+    name: "Simple Math"
+    description: "Basic arithmetic and algebra"
+    category: math
+    complexity: 0.15
+    local_capable: true
+    keywords:
+      - calculate
+      - "what is"
+      - solve
+      - math
+      - equation
+      - "2+2"
+    example_prompts:
+      - "What is 15% of 200?"
+      - "Solve for x: 2x + 5 = 15"
+
+  - id: math_complex
+    name: "Complex Math & Logic"
+    description: "Advanced math, proofs, complex logic puzzles"
+    category: math
+    complexity: 0.8
+    local_capable: false
+    keywords:
+      - prove
+      - calculus
+      - derivative
+      - integral
+      - theorem
+      - logic puzzle
+    example_prompts:
+      - "Prove that sqrt(2) is irrational"
+      - "Solve this system of differential equations"
+
+  - id: data_analysis
+    name: "Data Analysis"
+    description: "Analyze data and provide insights"
+    category: analysis
+    complexity: 0.5
+    local_capable: false
+    keywords:
+      - analyze data
+      - insights
+      - trends
+      - statistics
+      - correlation
+    example_prompts:
+      - "Analyze this dataset for trends"
+      - "What correlations do you see?"
+
+  - id: planning
+    name: "Planning & Strategy"
+    description: "Create plans, outlines, or strategies"
+    category: reasoning
+    complexity: 0.6
+    local_capable: false
+    keywords:
+      - plan
+      - strategy
+      - outline
+      - roadmap
+      - steps to
+    example_prompts:
+      - "Create a project plan for launching a product"
+      - "What is the best strategy for..."

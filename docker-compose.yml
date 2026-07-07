@@ -1,0 +1,57 @@
+# TokenWise Docker Compose
+# Start with: docker compose up -d
+
+version: "3.8"
+
+services:
+  # --- vLLM Server (Local AMD GPU) ---
+  vllm:
+    image: rocm/vllm:latest
+    runtime: rocm
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    environment:
+      - HSA_OVERRIDE_GFX_VERSION=9.4.2
+      - VLLM_HOST=0.0.0.0
+      - VLLM_PORT=8000
+    command: >
+      python -m vllm.entrypoints.openai.api_server
+      --model Qwen/Qwen2.5-7B-Instruct
+      --host 0.0.0.0
+      --port 8000
+      --gpu-memory-utilization 0.90
+      --tensor-parallel-size 1
+      --dtype auto
+      --max-model-len 8192
+    ports:
+      - "8000:8000"
+    volumes:
+      - model_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # --- TokenWise Agent + Gradio Demo ---
+  app:
+    build: .
+    ports:
+      - "7860:7860"
+    environment:
+      - VLLM_HOST=vllm
+      - VLLM_PORT=8000
+      - FIREWORKS_API_KEY=${FIREWORKS_API_KEY:-}
+      - LOCAL_MODEL=Qwen/Qwen2.5-7B-Instruct
+      - TOKEN_BUDGET=${TOKEN_BUDGET:-0}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      vllm:
+        condition: service_healthy
+    volumes:
+      - cache_data:/app/cache
+
+volumes:
+  model_cache:
+  cache_data:
