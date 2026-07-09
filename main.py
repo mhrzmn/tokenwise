@@ -12,6 +12,13 @@ import argparse
 import asyncio
 import logging
 import sys
+from pathlib import Path
+
+# Allow running from project root without pip install
+_PKG = Path(__file__).resolve().parent
+# Add the parent directory so 'tokenwise' is importable as a package
+if str(_PKG.parent) not in sys.path:
+    sys.path.insert(0, str(_PKG.parent))
 
 from tokenwise.agent import TokenWiseAgent
 from tokenwise.config.settings import get_config

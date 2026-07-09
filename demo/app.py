@@ -18,7 +18,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import gradio as gr
 
 from tokenwise.agent import TokenWiseAgent, AgentResponse
-from ..config.settings import get_config
+from tokenwise.config.settings import get_config
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("demo")
