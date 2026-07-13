@@ -430,10 +430,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
   /* Response */
   #responseArea {
     min-height: 80px;
+    max-height: none;
     padding: 4px 0;
     white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: break-word;
     font-size: 0.95rem;
     line-height: 1.7;
+    overflow-y: visible;
   }
   .response-meta {
     display: flex;
