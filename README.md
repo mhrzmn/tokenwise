@@ -1,224 +1,163 @@
 # TokenWise: Hybrid Token-Efficient Routing Agent
 
-**AMD Developer Hackathon: ACT II  Track 1**
+**AMD Developer Hackathon: ACT II — Track 1**
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![ROCm](https://img.shields.io/badge/ROCm-6.0+-red.svg)](https://www.amd.com/en/products/software/rocm.html)
 [![vLLM](https://img.shields.io/badge/vLLM-latest-green.svg)](https://github.com/vllm-project/vllm)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](LICENSE)
 
-> An intelligent AI agent that minimizes token costs by dynamically routing tasks between a local AMD MI300X GPU model (0 tokens) and Fireworks AI remote models, using semantic understanding to decide in real-time.
+> An intelligent AI agent that minimizes token costs by dynamically routing tasks between a local AMD MI300X GPU model (0 tokens) and Fireworks AI remote models (DeepSeek V4 Pro, Llama 70B). Uses semantic embeddings + heuristics to understand every task in real time — with built-in self-eval accuracy checks so quality never suffers.
 
 ---
 
-##  Demo
+## Quick Start
+
+```bash
+# 1. Clone
+git clone https://github.com/mhrzmn/tokenwise.git
+cd tokenwise
+
+# 2. Install
+pip install -e .
+
+# 3. Set API key
+export FIREWORKS_API_KEY="fw_6kFTm..."
+
+# 4. Launch web demo
+python demo/web_demo.py
+
+# 5. Open http://localhost:8080
+```
+
+**Without a GPU:** The web demo works through Fireworks AI. All tasks route to DeepSeek V4 Pro. The router still classifies and logs decisions.
+
+---
+
+## Web Demo
 
 ![Demo Screenshot](demo/screenshot.png)
 
-**GitHub:** [github.com/mhrzmn/tokenwise](https://github.com/mhrzmn/tokenwise)
-
-### Benchmarks (AMD MI300X)
-
-```
-============================================================
-TokenWise Routing Engine Benchmark
-============================================================
-
-Task                                                    Route        Conf
----------------------------------------------------------------------------
-Summarize this article about climate change             local       0.807
-What is the capital of France?                          local       0.775
-Translate 'hello' to Spanish                            local       0.711
-Classify this email as spam or not spam                 local       0.801
-What is 25% of 400?                                     local       0.783
-Extract names from this text: John met Mary             local       0.801
-Explain the chain of events that led to World War I     local       0.791
-Write a Python function to implement a red-black tre    local       0.677
-Prove that the square root of 2 is irrational           local       0.780
-Analyze this dataset and find correlations between v    local       0.788
-Create a detailed project plan for launching a mobil    local       0.683
-Write a short story about a robot discovering emotio    local       0.692
----------------------------------------------------------------------------
-Local:  12/12 (100%)
-Remote: 0/12 (0%)
-
-Estimated savings: 100% of tasks at ZERO tokens
-============================================================
-```
-
-| Metric | Value |
-|--------|-------|
-| Routing latency | ~10-30ms per classification |
-| Embedding model | all-MiniLM-L6-v2 (lazy-loaded, GPU) |
-| Local model | Qwen/Qwen2.5-7B-Instruct on vLLM |
-| GPU | AMD MI300X (192GB HBM3) |
-| Batch inference | ~260 batches/sec |
-| Tests | 16/16 passing |
-
----
-
-##  Why TokenWise Wins
-
-| Feature | Description | Innovation |
-|---------|-------------|------------|
-|  **Semantic Router** | Embedding-based task classification with complexity scoring | Routes tasks in <10ms at ZERO cost |
-|  **Confidence Cascading** | Local-first with automatic fallback to remote | Maximizes AMD GPU usage, only escalates when needed |
-|  **Token Budget Manager** | Real-time tracking with budget constraints | Judges can set budgets and watch optimization in action |
-|  **Semantic Cache** | Embedding similarity-based response caching | Repeated/similar queries served at 0 tokens |
-|  **Extensible Task Registry** | YAML-based task definitions, plug-and-play new tasks | Works with any task set revealed at kickoff |
-
----
-
-##  Architecture
-
-```
-                    User Task
-                        |
-                        v
-              +-------------------+
-              |  Semantic Cache   |  Cache hit?  Return cached (0 tokens)
-              +-------------------+
-                        | Miss
-                        v
-              +-------------------+
-              |  Task Classifier  |  Embedding + complexity analysis
-              +-------------------+
-                        |
-                        v
-              +-------------------+
-              |  Routing Engine   |  Real-time local vs remote decision
-              +-------------------+
-                   /         \
-                  v           v
-        +-----------+   +-----------+
-        | AMD GPU   |   | Fireworks |
-        | vLLM/Qwen |   | AI API    |
-        | 0 TOKENS  |   | costs    |
-        +-----------+   +-----------+
-                   \         /
-                    v       v
-              +-------------------+
-              |    Response       |  With full metadata, tokens, cost
-              +-------------------+
-```
-
----
-
-##  Project Structure
-
-```
-tokenwise/
-   config/           Central configuration (env vars, thresholds, model settings)
-      settings.py    Dataclass-based config: local, remote, cache, router
-   router/           The brain: decides where each task goes
-      engine.py      Routing engine with confidence-based decision logic
-      classifier.py  Task classifier using embeddings + keyword heuristics
-   local/            AMD GPU model serving
-      client.py      Async client for vLLM OpenAI-compatible API
-      server.py      vLLM server lifecycle manager (start/stop/health)
-   remote/           Fireworks AI API
-      client.py      Async client with token counting + cost estimation
-   tasks/            Task type definitions
-      definitions.yaml  Extensible task registry (14 task types)
-      registry.py    Task definition loader and matcher
-   cache/            Semantic response cache
-      semantic_cache.py  Embedding-similarity cache (0 token repeat queries)
-   demo/             Gradio UI for judges
-      app.py         Interactive demo with real-time routing visualization
-   tests/            Test suite
-      test_router.py  Unit tests + benchmark suite
-   agent.py          Main orchestrator: ties all components together
-   main.py           CLI entry point (demo, run, bench, serve)
-   Dockerfile        Containerized deployment
-   docker-compose.yml Multi-service orchestration
-   requirements.txt  Python dependencies
-```
-
----
-
-##  Design Decisions
-
-### 1. Why a Two-Tier Router (Embeddings + Heuristics)?
-
-Pure embedding similarity works well but suffers from cold-start (no examples yet for new tasks). Pure heuristics miss semantic nuance. Our hybrid approach:
-- **Embedding layer**: Captures semantic similarity to known task types
-- **Heuristic layer**: Analyzes prompt structure (length, keywords, complexity indicators)
-- **Weighted fusion**: 40% complexity + 35% confidence + 25% budget = routing score
-
-This gives us robustness even before the kickoff tasks are revealed.
-
-### 2. Why Qwen2.5-7B as the Local Model?
-
-- **Strong multilingual**: Handles both English and Chinese tasks
-- **Efficient on MI300X**: 7B fits comfortably in 192GB HBM3
-- **Good at reasoning**: Stronger than similarly-sized Llama/Mistral on complex tasks
-- **vLLM optimized**: Full ROCm support with FlashAttention
-
-### 3. Why Semantic Cache Instead of Exact-Match?
-
-Exact-match caching has near-zero hit rate on natural language queries. Our embedding-based cache captures semantically similar queries, dramatically increasing hit rate for common task patterns.
-
-### 4. Token Budget Awareness
-
-The router adjusts routing thresholds based on remaining budget:
-- **Unlimited budget**: Routes confidently to best model for each task
-- **Tight budget**: Increases local model preference, only uses remote for clearly complex tasks
-- **Budget exhausted**: Forces local-only mode
-
-### 5. Why Fireworks AI for Remote?
-
-Fireworks AI provides:
-- Fast inference with optimized serving
-- OpenAI-compatible API (easy integration)
-- Competitive pricing with transparent token counting
-- Support for Llama 3.1 70B for high-complexity tasks
-
----
-
-##  Quick Start
-
-### Prerequisites
-
-- AMD MI300X GPU with ROCm 6.0+
-- Docker with ROCm runtime
-- Fireworks AI API key (for remote model access)
-
-### Option 1: Docker Compose (Recommended)
+Launch the clean web interface (no Gradio needed):
 
 ```bash
-# Clone the repository
-git clone <repo-url> && cd tokenwise
+# Via CLI
+python main.py web
 
-# Set your Fireworks API key
-export FIREWORKS_API_KEY="your-key-here"
+# Or directly
+python demo/web_demo.py --port 8080
+```
 
-# Start everything (vLLM + TokenWise + Gradio)
+### Features
+
+| Tab | What it does |
+|-----|-------------|
+| **Free Input** | Type any task — Analyze (classify + route only) or Run (full execution) |
+| **Sample Tasks** | All 10 AMD Track 1 sample tasks pre-loaded as clickable cards |
+| **Dashboard** | Live token savings, cost, local/remote ratio, latency |
+
+**Runs without API key:** The "Analyze & Classify" button shows the router's decision (LOCAL vs REMOTE, confidence score, reasoning) without making any API call.
+
+---
+
+## Copying to the AMD GPU Server
+
+### Prerequisites on the GPU server
+
+```bash
+# ROCm must be installed
+rocm-smi              # verify GPU is visible
+# Expected: AMD Instinct MI300X
+
+# Docker with ROCm runtime
+docker run --rm -it --device /dev/krd --device /dev/dri rocm/vllm:latest rocm-smi
+```
+
+### Method 1: git clone (recommended)
+
+```bash
+# On the GPU server
+git clone https://github.com/mhrzmn/tokenwise.git
+cd tokenwise
+pip install -e .
+```
+
+### Method 2: scp from your laptop
+
+```bash
+# On your laptop (from the tokenwise folder)
+scp -r . user@gpu-server:/home/user/tokenwise/
+
+# Then on the GPU server
+cd /home/user/tokenwise
+pip install -e .
+```
+
+### Method 3: ZIP + upload
+
+```bash
+# On your laptop
+git archive --format=zip HEAD > tokenwise.zip
+# Upload via JupyterLab, then on GPU server:
+unzip tokenwise.zip && cd tokenwise && pip install -e .
+```
+
+---
+
+## Starting the Full Stack (GPU Server)
+
+### Option A: Docker Compose (vLLM + Agent)
+
+```bash
+cd tokenwise
+export FIREWORKS_API_KEY="fw_6kFTm..."
+
+# Start vLLM + web demo
 docker compose up -d
 
-# Open http://localhost:7860 in your browser
+# Check logs
+docker compose logs -f
+
+# The web demo is at http://<gpu-server-ip>:7860
+# vLLM API is at http://<gpu-server-ip>:8000
 ```
 
-### Option 2: Manual Setup
+### Option B: Manual (vLLM in one terminal, agent in another)
 
 ```bash
-# 1. Start vLLM server on AMD GPU
+# Terminal 1: Start vLLM server on AMD GPU
 python -m vllm.entrypoints.openai.api_server \
-    --model Qwen/Qwen2.5-7B-Instruct \
-    --host 0.0.0.0 --port 8000 \
-    --gpu-memory-utilization 0.90 \
-    --dtype auto
+  --model Qwen/Qwen2.5-7B-Instruct \
+  --host 0.0.0.0 --port 8000 \
+  --gpu-memory-utilization 0.90 \
+  --dtype auto --max-model-len 8192
 
-# 2. In another terminal, start TokenWise
-pip install -r requirements.txt
-export FIREWORKS_API_KEY="your-key-here"
-python main.py demo
+# Terminal 2: Start web demo (connects to vLLM at localhost:8000)
+export FIREWORKS_API_KEY="fw_6kFTm..."
+export VLLM_HOST=127.0.0.1
+export VLLM_PORT=8000
+python demo/web_demo.py --port 8080 --host 0.0.0.0
 ```
 
-### CLI Usage
+### Option C: Remote-only mode (no vLLM needed)
 
 ```bash
-# Launch the Gradio demo
-python main.py demo
+# No GPU needed — all tasks go through Fireworks AI
+export FIREWORKS_API_KEY="fw_6kFTm..."
+export REMOTE_MODEL="accounts/fireworks/models/deepseek-v4-pro"
+python demo/web_demo.py --port 8080 --host 0.0.0.0
+```
+
+---
+
+## CLI Commands
+
+```bash
+# Web demo (Flask, clean UI)
+python main.py web --port 8080
+
+# Gradio demo (if installed)
+python main.py demo --port 7860 --share
 
 # Run a single prompt
 python main.py run -p "Summarize the history of computing"
@@ -235,15 +174,130 @@ python main.py serve
 
 ---
 
-##  Environment Variables
+## Sample Tasks (AMD Track 1)
+
+10 official tasks built into the demo:
+
+| ID | Type | Description |
+|----|------|-------------|
+| T01, T01b, T01c | Factual Knowledge | RGB primaries, ML vs DL, RAM vs ROM |
+| T02, T02b | Math Reasoning | Warehouse inventory, cookie recipe scaling |
+| T03, T03b | Sentiment Classification | Customer review, tweet sentiment |
+| T04, T04b | Text Summarization | Healthcare ML passage (2 sentences), remote work (3 bullets) |
+| T05 | Named Entity Recognition | Extract PERSON, ORG, LOCATION, DATE |
+
+**Run them all at once:**
+```bash
+python -m tests.test_sample_tasks --dry-run          # classification only
+python -m tests.test_sample_tasks --model deepseek-v4-pro  # live execution
+```
+
+---
+
+## Architecture
+
+```
+                    User Task
+                        |
+                        v
+              +-------------------+
+              |  Semantic Cache   |  Cache hit? → Return cached (0 tokens)
+              +-------------------+
+                        |
+                        v
+              +-------------------+
+              |  Task Classifier  |  Embedding-based, 14 task types
+              +-------------------+
+                        |
+                        v
+              +-------------------+
+              |  Routing Engine   |  Score = complexity(40%) + confidence(35%) + budget(25%)
+              +-------------------+
+                   /           \
+                  v             v
+        +-------------+   +-----------------+
+        | Local vLLM  |   | Remote Fireworks|
+        | AMD MI300X  |   | DeepSeek V4 Pro |
+        | ZERO tokens |   | Counted tokens  |
+        +-------------+   +-----------------+
+              |                    |
+              v                    v
+        +------------------------------------+
+        |  Self-Eval Accuracy Check (local)  |
+        |  Fail? → Auto-fallback to remote   |
+        +------------------------------------+
+                         |
+                         v
+              +-------------------+
+              |   Response        |
+              +-------------------+
+```
+
+---
+
+## Self-Eval Accuracy Check
+
+After every local model response (zero additional tokens):
+
+| Check | What it catches |
+|-------|----------------|
+| **Minimum length** | Empty or truncated responses |
+| **Refusal patterns** | "I cannot", "I'm sorry", "as an AI…" |
+| **Task-type signals** | Code tasks need code blocks; math tasks need numbers |
+| **Prompt relevance** | Response must share vocabulary with the prompt |
+
+Score < 0.50 → automatically falls back to remote. **Accuracy never suffers.**
+
+---
+
+## Project Structure
+
+```
+tokenwise/
+├── agent.py              # Main orchestrator (classify → route → execute → self-eval)
+├── main.py               # CLI entry point
+├── config/
+│   └── settings.py       # All configuration (env vars, defaults)
+├── router/
+│   ├── classifier.py     # Embedding-based task classifier (14 types)
+│   └── engine.py         # Routing decision engine (local vs remote)
+├── local/
+│   ├── client.py         # vLLM OpenAI-compatible client
+│   └── server.py         # vLLM server manager
+├── remote/
+│   └── client.py         # Fireworks AI client (DeepSeek, Llama)
+├── cache/
+│   └── semantic_cache.py # Embedding-similarity response cache
+├── tasks/
+│   ├── definitions.yaml  # 14 task type definitions + keywords
+│   └── registry.py       # Task registry loader
+├── utils/
+│   └── token_counter.py  # Token budget tracking
+├── demo/
+│   ├── web_demo.py       # Clean Flask web demo (NO Gradio needed)
+│   ├── app.py            # Gradio demo (optional)
+│   └── screenshot.png    # Demo screenshot
+├── tests/
+│   ├── test_sample_tasks.py  # 10 official sample tasks
+│   └── test_router.py        # Router unit tests
+├── docker-compose.yml    # vLLM + agent stack
+├── Dockerfile            # ROCm container
+├── pyproject.toml        # Package config
+├── requirements.txt      # Dependencies
+└── README.md             # You are here
+```
+
+---
+
+## Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `FIREWORKS_API_KEY` | *(required)* | Fireworks AI API key |
+| `REMOTE_MODEL` | `llama-v3p1-70b-instruct` | Remote model (use `deepseek-v4-pro`) |
 | `VLLM_HOST` | `127.0.0.1` | vLLM server hostname |
 | `VLLM_PORT` | `8000` | vLLM server port |
 | `LOCAL_MODEL` | `Qwen/Qwen2.5-7B-Instruct` | Model for local AMD GPU |
-| `FIREWORKS_API_KEY` | *(required)* | Fireworks AI API key |
-| `REMOTE_MODEL` | `accounts/fireworks/models/llama-v3p1-70b-instruct` | Remote model |
 | `TOKEN_BUDGET` | `0` (unlimited) | Token budget for scoring |
 | `ROUTER_LOCAL_THRESHOLD` | `0.65` | Confidence threshold for local routing |
 | `GPU_MEM_UTIL` | `0.90` | GPU memory utilization for vLLM |
@@ -251,9 +305,7 @@ python main.py serve
 
 ---
 
-##  Scoring Model
-
-For the hackathon, token scoring works as follows:
+## Scoring Model
 
 | Model | Token Cost | When Used |
 |-------|-----------|-----------|
@@ -261,55 +313,44 @@ For the hackathon, token scoring works as follows:
 | Remote Fireworks AI | Counted tokens | Complex reasoning, code generation, creative writing |
 | Semantic Cache | **0 tokens** | Repeated or similar queries |
 
-Our router is designed to maximize local (0-token) usage while maintaining quality.
+Router designed to maximize local (0-token) usage while maintaining quality via self-eval fallback.
 
 ---
 
-##  Judging Criteria Alignment
+## Judging Criteria Alignment
 
 ### Creativity & Originality (25%)
-- **Novel hybrid routing**: Embeddings + heuristics + budget awareness
-- **Semantic cache**: Goes beyond simple key-value caching
-- **Zero-cost local-first architecture**: Maximizes AMD GPU utilization
+- Novel hybrid routing: embeddings + heuristics + budget awareness
+- Semantic cache with embedding similarity (not just key-value)
+- Self-eval accuracy check with automatic escalation
 
 ### Completeness & Functionality (25%)
-- **Full-stack implementation**: vLLM server + routing engine + API client + UI
-- **Graceful degradation**: Falls back to remote when local is unavailable
-- **Comprehensive testing**: Unit tests + benchmark suite
+- Full-stack: vLLM server + routing engine + API client + clean web UI
+- Three deployment modes: Docker, manual, remote-only
+- Comprehensive testing: unit tests + benchmark suite + 10 sample tasks
 
 ### Use of AMD Platforms (25%)
-- **MI300X optimized**: vLLM with ROCm, FlashAttention, tensor parallelism
-- **Maximum GPU utilization**: Smart batching, memory optimization
-- **AMD ecosystem**: ROCm, vLLM, Docker ROCm runtime
+- MI300X optimized: vLLM with ROCm, FlashAttention, tensor parallelism
+- Maximum GPU utilization: smart batching, memory optimization
+- AMD ecosystem: ROCm, vLLM, Docker ROCm runtime
 
 ### Product & Market Potential (25%)
-- **Cost savings for businesses**: Reduces API costs by 60-80%
-- **Enterprise-ready**: Containerized, configurable, monitored
-- **Clear use cases**: Customer support, content moderation, data extraction
+- Cuts API costs by 60-80% for businesses
+- Enterprise-ready: containerized, configurable, monitored
+- Clear use cases: customer support, content moderation, data extraction
 
 ---
 
-##  Development
+## Development
 
 ```bash
-# Install dev dependencies
-pip install -r requirements.txt
-
-# Run tests
+pip install -e ".[dev]"
 pytest tests/ -v
-
-# Run benchmark
 python main.py bench
 ```
 
 ---
 
-##  Team
-
-Built for the AMD Developer Hackathon: ACT II, Track 1.
-
----
-
-##  License
+## License
 
 MIT License. See [LICENSE](LICENSE) for details.

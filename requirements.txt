@@ -7,12 +7,12 @@ numpy>=1.24.0
 pyyaml>=6.0
 sentence-transformers>=2.7.0
 
-# Demo
+# Web demo (Flask — zero extra deps)
+flask>=3.0.0
+
+# Gradio demo (optional)
 gradio>=4.20.0
 plotly>=5.18.0
-
-# Optional: GPU monitoring
-# amdsmi>=0.1.0
 
 # Development
 pytest>=8.0.0

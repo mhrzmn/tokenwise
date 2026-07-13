@@ -1,5 +1,10 @@
 # TokenWise Docker Compose
 # Start with: docker compose up -d
+#
+# Modes:
+#   docker compose up app      # Web demo only (no vLLM — uses remote API)
+#   docker compose up vllm     # vLLM server only
+#   docker compose up          # Everything (vLLM + web demo)
 
 version: "3.8"
 
@@ -34,11 +39,11 @@ services:
       timeout: 5s
       retries: 30
 
-  # --- TokenWise Agent + Gradio Demo ---
+  # --- TokenWise Web Demo ---
   app:
     build: .
     ports:
-      - "7860:7860"
+      - "8080:8080"
     environment:
       - VLLM_HOST=vllm
       - VLLM_PORT=8000

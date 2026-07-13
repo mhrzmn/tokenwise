@@ -53,6 +53,9 @@ def main():
     demo_parser.add_argument("--port", type=int, default=7860)
     demo_parser.add_argument("--share", action="store_true")
 
+    web_parser = sub.add_parser("web", help="Launch clean Flask web demo")
+    web_parser.add_argument("--port", type=int, default=8080)
+
     run_parser = sub.add_parser("run", help="Run a single prompt")
     run_parser.add_argument("--prompt", "-p", required=True)
     run_parser.add_argument("--budget", "-b", type=int, default=0)
@@ -64,9 +67,17 @@ def main():
     setup_logging()
 
     if args.command == "demo":
-        from tokenwise.demo.app import create_demo
-        demo = create_demo()
-        demo.launch(server_port=args.port, share=args.share)
+        try:
+            from tokenwise.demo.app import create_demo
+            demo = create_demo()
+            demo.launch(server_port=args.port, share=args.share)
+        except ImportError:
+            print("Gradio not installed. Use 'pip install gradio' or use 'web' command instead.")
+            sys.exit(1)
+
+    elif args.command == "web":
+        from tokenwise.demo.web_demo import run
+        run(port=args.port)
 
     elif args.command == "run":
         resp = asyncio.run(run_single(args.prompt, args.budget))

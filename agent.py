@@ -20,6 +20,29 @@ from .tasks.registry import TaskRegistry
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Self-eval quality thresholds
+# ---------------------------------------------------------------------------
+MIN_RESPONSE_LENGTH = 20          # Below this is almost always garbage
+HIGH_QUALITY_LENGTH = 100         # Above this is likely substantive
+
+# Common failure markers from small models
+LOW_QUALITY_PATTERNS: list[str] = [
+    "I cannot",
+    "I'm unable",
+    "I am unable",
+    "I don't have",
+    "as an AI language model",
+    "as an AI, I",
+    "I apologize, but I",
+    "I'm sorry, but",
+    "I cannot provide",
+    "I won't be able",
+    "unfortunately I",
+    "I don't know how",
+    "it is not possible to",
+]
+
 
 @dataclass
 class AgentResponse:
@@ -172,20 +195,53 @@ class TokenWiseAgent:
         messages: list[dict],
         routing: RoutingDecision,
     ) -> AgentResponse:
-        """Execute task on local AMD GPU model."""
+        """Execute task on local AMD GPU model with self-eval quality check."""
         try:
             local_resp = await self.local.chat(messages)
             self._stats.local_calls += 1
             self._stats.total_local_tokens += local_resp.tokens_total
 
+            # ---- Self-eval accuracy check ----
+            quality = self._evaluate_local_quality(
+                response=local_resp.text,
+                prompt=messages[-1]["content"] if messages else "",
+                task_id=routing.task_id,
+            )
+
+            if quality["passed"]:
+                logger.info(
+                    "Local self-eval PASSED (score=%.2f, reason=%s)",
+                    quality["score"], quality["reason"],
+                )
+                return AgentResponse(
+                    text=local_resp.text,
+                    route="local",
+                    model=local_resp.model,
+                    tokens_total=local_resp.tokens_total,
+                    tokens_cost=0,  # LOCAL = ZERO SCORE
+                    latency_ms=local_resp.latency_ms,
+                )
+
+            # Quality check failed — escalate to remote
+            logger.warning(
+                "Local self-eval FAILED (score=%.2f, reason=%s) → escalating to remote",
+                quality["score"], quality["reason"],
+            )
+            if self.config.router.fallback_to_remote:
+                return await self._execute_remote(
+                    messages, routing, fallback=True
+                )
+
+            # Fallback disabled, return anyway but marked
             return AgentResponse(
                 text=local_resp.text,
                 route="local",
                 model=local_resp.model,
                 tokens_total=local_resp.tokens_total,
-                tokens_cost=0,  # LOCAL = ZERO SCORE
+                tokens_cost=0,
                 latency_ms=local_resp.latency_ms,
             )
+
         except Exception as e:
             logger.error("Local execution failed: %s", e)
             # Fallback to remote if configured
@@ -195,6 +251,90 @@ class TokenWiseAgent:
                     messages, routing, fallback=True
                 )
             raise
+
+    # ------------------------------------------------------------------
+    # Self-eval: post-response quality check (zero tokens, local only)
+    # ------------------------------------------------------------------
+    def _evaluate_local_quality(
+        self,
+        response: str,
+        prompt: str,
+        task_id: str,
+    ) -> dict:
+        """
+        Evaluate whether a local model response is accurate enough.
+
+        Uses heuristics (zero-token cost) to catch low-quality outputs:
+          - Empty/short responses
+          - Refusal / "I don't know" patterns
+          - Task-type-specific checks (code, math, classification)
+
+        Returns {"passed": bool, "score": float, "reason": str}.
+        """
+        text = response.strip()
+        score = 1.0
+        reasons: list[str] = []
+
+        # --- Check 1: Minimum length ---
+        if len(text) < MIN_RESPONSE_LENGTH:
+            score -= 0.60
+            reasons.append(f"response too short ({len(text)} chars)")
+
+        # --- Check 2: Refusal / failure patterns ---
+        text_lower = text.lower()
+        for pattern in LOW_QUALITY_PATTERNS:
+            if pattern.lower() in text_lower:
+                score -= 0.50
+                reasons.append(f"refusal pattern: '{pattern}'")
+                break  # one is enough
+
+        # --- Check 3: Task-type-specific quality signals ---
+        if task_id == "code_generation":
+            has_code_block = "```" in text or "def " in text or "function " in text
+            if not has_code_block:
+                score -= 0.30
+                reasons.append("code task missing code block")
+
+        elif task_id == "math":
+            has_numbers = any(c.isdigit() for c in text)
+            if not has_numbers and len(text) < 80:
+                score -= 0.30
+                reasons.append("math task missing numeric output")
+
+        elif task_id == "translation":
+            # Should not echo back the original language only
+            words = text.split()
+            if len(words) < 2:
+                score -= 0.35
+                reasons.append("translation too short")
+
+        elif task_id == "classification":
+            # Should be concise but not empty
+            if len(text) < 5:
+                score -= 0.25
+                reasons.append("classification too short")
+
+        elif task_id == "summarization":
+            # Summary should be shorter than a huge prompt, but not tiny
+            if len(text) < 30:
+                score -= 0.25
+                reasons.append("summary too short")
+
+        # --- Check 4: Prompt relevance (minimal word overlap) ---
+        prompt_words = set(prompt.lower().split())
+        response_words = set(text_lower.split())
+        if prompt_words and response_words:
+            overlap = prompt_words & response_words
+            overlap_ratio = len(overlap) / min(len(prompt_words), 50)
+            if overlap_ratio < 0.05:
+                score -= 0.30
+                reasons.append(f"low prompt relevance ({overlap_ratio:.2f})")
+
+        score = max(0.0, min(1.0, score))
+        passed = score >= 0.50
+        reason = "; ".join(reasons) if reasons else "all checks passed"
+
+        return {"passed": passed, "score": round(score, 3), "reason": reason}
 
     async def _execute_remote(
         self,
