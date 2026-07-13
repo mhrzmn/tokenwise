@@ -1024,20 +1024,11 @@ function escapeHtml(s) {
 # Entry point
 # ────────────────────────────────────────────────────────────────
 
-def main():
-    import argparse
-    parser = argparse.ArgumentParser(description="TokenWise Web Demo")
-    parser.add_argument("--port", "-p", type=int, default=7860,
-                        help="Port to listen on")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="Host to bind to")
-    parser.add_argument("--debug", action="store_true",
-                        help="Enable Flask debug mode")
-    args = parser.parse_args()
-
+def run(port: int = 8080, host: str = "0.0.0.0", debug: bool = False):
+    """Start the web demo server (importable)."""
     print("=" * 60)
     print("  TokenWise Web Demo")
-    print(f"  http://{args.host}:{args.port}")
+    print(f"  http://0.0.0.0:{port}")
     print(f"  Model: {_config.remote.model_name}")
     api_key = os.getenv("FIREWORKS_API_KEY", "")
     if api_key:
@@ -1045,8 +1036,20 @@ def main():
     else:
         print("  API key: NOT SET — classify only, run needs API key")
     print("=" * 60)
+    app.run(host=host, port=port, debug=debug)
 
-    app.run(host=args.host, port=args.port, debug=args.debug)
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="TokenWise Web Demo")
+    parser.add_argument("--port", "-p", type=int, default=8080,
+                        help="Port to listen on")
+    parser.add_argument("--host", default="0.0.0.0",
+                        help="Host to bind to (0.0.0.0 = accessible from anywhere)")
+    parser.add_argument("--debug", action="store_true",
+                        help="Enable Flask debug mode")
+    args = parser.parse_args()
+    run(port=args.port, host=args.host, debug=args.debug)
 
 
 if __name__ == "__main__":

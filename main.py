@@ -55,6 +55,8 @@ def main():
 
     web_parser = sub.add_parser("web", help="Launch clean Flask web demo")
     web_parser.add_argument("--port", type=int, default=8080)
+    web_parser.add_argument("--host", default="0.0.0.0",
+                            help="Host to bind to (0.0.0.0 = accessible from anywhere)")
 
     run_parser = sub.add_parser("run", help="Run a single prompt")
     run_parser.add_argument("--prompt", "-p", required=True)
@@ -77,7 +79,7 @@ def main():
 
     elif args.command == "web":
         from tokenwise.demo.web_demo import run
-        run(port=args.port)
+        run(port=args.port, host=args.host)
 
     elif args.command == "run":
         resp = asyncio.run(run_single(args.prompt, args.budget))
